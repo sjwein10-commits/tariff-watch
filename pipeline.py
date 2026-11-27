@@ -52,17 +52,20 @@ def analyze(event):
 
 def drop_irrelevant(events):
     # Keyword matching lets through stories that only mention tariffs in passing; Haiku screens them out.
-    if not events:
+    # Federal Register notices come from a tariff-only search, so only news is checked.
+    news = [e for e in events if e.get("source_type") == "news"]
+    if not news:
         return events
     try:
-        junk = find_irrelevant(events)
+        junk = find_irrelevant(news)
     except Exception as err:
         print(f"Relevance check failed, keeping all: {err}")
         return events
     for i in sorted(junk):
-        print(f"  Not tariff news: {events[i]['title'][:70]}")
+        print(f"  Not tariff news: {news[i]['title'][:70]}")
     print(f"Dropped {len(junk)} off-topic articles")
-    return [e for i, e in enumerate(events) if i not in junk]
+    drop = {id(news[i]) for i in junk}
+    return [e for e in events if id(e) not in drop]
 
 
 def drop_same_story(events):
