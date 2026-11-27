@@ -277,11 +277,12 @@ def find_irrelevant(events):
         messages=[{
             "role": "user",
             "content": (
-                "You screen articles for a site that tracks US tariff policy. Return the numbers of articles that are "
-                "NOT mainly about tariffs or trade policy involving the United States: e.g. crime, local politics, sports, "
-                "general market wrap-ups, or stories where tariffs are only mentioned in passing. Keep: tariff announcements, "
-                "Federal Register notices, trade deals or disputes, retaliation, and analysis of tariff effects on prices, "
-                "companies, or countries.\n\n"
+                "You screen articles for a site that tracks tariffs and trade policy. Return ONLY the numbers of articles "
+                "that are clearly not about tariffs or trade: e.g. crime, sports, celebrity, weather, local services, or "
+                "politics where tariffs are not part of the story. When in doubt, keep it: dropping a real tariff story is "
+                "worse than keeping a weak one. Keep anything where a tariff, trade deal, trade dispute, customs action, or "
+                "the effect of tariffs on prices, markets, companies, or countries is part of the story, even if it is not "
+                "the headline.\n\n"
                 f"ARTICLES (title | snippet):\n{numbered}"
             ),
         }],
