@@ -8,7 +8,7 @@ from itertools import chain, zip_longest
 
 from db import supabase
 from fetch import fetch_federal_register, fetch_news, fetch_google_news
-from analyze import analyze_event, find_duplicates
+from analyze import analyze_event, find_duplicates, find_irrelevant
 
 MAX_NEW_EVENTS_PER_RUN = 12
 CONCURRENCY = 4
@@ -48,6 +48,21 @@ def analyze(event):
     except Exception as e:
         print(f"    Analysis failed for '{event['title'][:60]}': {e}")
         return event, None
+
+
+def drop_irrelevant(events):
+    # Keyword matching lets through stories that only mention tariffs in passing; Haiku screens them out.
+    if not events:
+        return events
+    try:
+        junk = find_irrelevant(events)
+    except Exception as err:
+        print(f"Relevance check failed, keeping all: {err}")
+        return events
+    for i in sorted(junk):
+        print(f"  Not tariff news: {events[i]['title'][:70]}")
+    print(f"Dropped {len(junk)} off-topic articles")
+    return [e for i, e in enumerate(events) if i not in junk]
 
 
 def drop_same_story(events):
@@ -91,6 +106,7 @@ def run():
         new_events.append(e)
 
     print(f"Found {len(new_events)} new events (skipped {len(candidates) - len(new_events)} duplicates or irrelevant)")
+    new_events = drop_irrelevant(new_events)
     new_events = drop_same_story(new_events)
     if len(new_events) > MAX_NEW_EVENTS_PER_RUN:
         print(f"Capping at {MAX_NEW_EVENTS_PER_RUN}")

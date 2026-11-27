@@ -254,3 +254,39 @@ def find_duplicates(candidates, recent):
         return set()
     text = next((b.text for b in response.content if b.type == "text"), None)
     return {i for i in json.loads(text)["duplicates"] if 0 <= i < len(candidates)} if text else set()
+
+
+RELEVANCE_SCHEMA = {
+    "type": "object",
+    "properties": {"irrelevant": {"type": "array", "items": {"type": "integer"}}},
+    "required": ["irrelevant"],
+    "additionalProperties": False,
+}
+
+
+def find_irrelevant(events):
+    # One cheap Haiku call per run screens out articles that only mention tariffs in passing,
+    # so the Sonnet analysis budget goes to real tariff news.
+    numbered = "\n".join(
+        f"{i}. {e['title']} | {(e.get('raw_content') or '')[:300].strip()}" for i, e in enumerate(events)
+    )
+    response = client.messages.create(
+        model="claude-haiku-5-5",
+        max_tokens=4000,
+        output_config={"effort": "low", "format": {"type": "json_schema", "schema": RELEVANCE_SCHEMA}},
+        messages=[{
+            "role": "user",
+            "content": (
+                "You screen articles for a site that tracks US tariff policy. Return the numbers of articles that are "
+                "NOT mainly about tariffs or trade policy involving the United States: e.g. crime, local politics, sports, "
+                "general market wrap-ups, or stories where tariffs are only mentioned in passing. Keep: tariff announcements, "
+                "Federal Register notices, trade deals or disputes, retaliation, and analysis of tariff effects on prices, "
+                "companies, or countries.\n\n"
+                f"ARTICLES (title | snippet):\n{numbered}"
+            ),
+        }],
+    )
+    if response.stop_reason != "end_turn":
+        return set()
+    text = next((b.text for b in response.content if b.type == "text"), None)
+    return {i for i in json.loads(text)["irrelevant"] if 0 <= i < len(events)} if text else set()
