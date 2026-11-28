@@ -4,7 +4,7 @@ import anthropic
 
 client = anthropic.Anthropic()
 
-SYSTEM_PROMPT = "You are an international trade economist and investment analyst who specializes in US tariff policy and its effects on prices, supply chains, equities, and global trade relationships. When analyzing events, be specific — name real companies, tickers, ETFs, and commodities. Quantify where possible."
+SYSTEM_PROMPT = "You are an international trade economist and investment analyst who specializes in US tariff policy and its effects on prices, supply chains, equities, and global trade relationships. When analyzing events, be specific — name real companies, tickers, ETFs, and commodities. NUMBERS RULE: only state a number (dollar amount, percentage, tariff rate, price change, CPI effect, trade volume) if that exact figure appears in the source content you are given. Never estimate, extrapolate, or recall figures from memory. If the source gives no figure, describe the direction and scale in words (e.g. 'likely to raise appliance prices', 'a modest effect on inflation')."
 
 ANALYSIS_TOOL = {
     "name": "store_tariff_analysis",
@@ -24,11 +24,11 @@ ANALYSIS_TOOL = {
             },
             "tariff_rate_change": {
                 "type": "string",
-                "description": "Rate change description, e.g. '0% → 25%' or 'New 10% baseline'",
+                "description": "Rate change as stated in the source, e.g. '0% → 25%' or 'New 10% baseline'. If the source states no rate, write 'Not stated'.",
             },
             "trade_value_billions": {
                 "type": "number",
-                "description": "Estimated annual trade value affected in billions USD. Omit if unknown.",
+                "description": "Annual trade value affected in billions USD, ONLY if the source content states this figure. Omit this field otherwise; do not estimate.",
             },
             "claude_summary": {
                 "type": "string",
@@ -49,7 +49,7 @@ ANALYSIS_TOOL = {
             },
             "consumer_impact": {
                 "type": "string",
-                "description": "1-2 sentences explaining the real-world effect on everyday consumers — mention specific products and estimated price changes where possible.",
+                "description": "1-2 sentences explaining the real-world effect on everyday consumers — mention specific products. Include a price change only if the source states it.",
             },
             "retaliation_risk": {
                 "type": "string",
@@ -113,7 +113,7 @@ ANALYSIS_TOOL = {
             },
             "inflation_implications": {
                 "type": "string",
-                "description": "2-3 sentences on the inflationary effect. Mention specific price categories, CPI components, and estimated magnitude (e.g. 'could add 0.2-0.4% to core CPI').",
+                "description": "2-3 sentences on the inflationary effect. Mention specific price categories and CPI components. Describe magnitude in words unless the source states a figure.",
             },
             "supply_chain_implications": {
                 "type": "string",

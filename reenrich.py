@@ -1,10 +1,13 @@
 """
-Backfill intelligence fields for all existing events missing the new analysis.
-Run: cd ~/tariff-watch && venv/bin/python reenrich.py
+Backfill intelligence fields for existing events.
+Run: cd ~/tariff-watch && venv/bin/python reenrich.py            (only events missing analysis)
+     cd ~/tariff-watch && venv/bin/python reenrich.py --all      (re-analyze every event)
+     add --start N to resume an --all run from event N (1-based, newest first)
 """
 from dotenv import load_dotenv
 load_dotenv()
 
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from db import supabase
@@ -23,8 +26,14 @@ print_lock = threading.Lock()
 
 def enrich(event, index, total):
     title = event["title"]
-    content = event.get("raw_content") or event.get("claude_summary") or title
-    analysis = analyze_event(title, content)
+    # Never feed old AI output back in as "source": its numbers may be made up
+    content = event.get("raw_content") or title
+    try:
+        analysis = analyze_event(title, content)
+    except Exception as err:
+        with print_lock:
+            print(f"[{index}/{total}] ERROR — {err} — {title[:50]}")
+        return False
 
     if not analysis:
         with print_lock:
@@ -36,6 +45,9 @@ def enrich(event, index, total):
     update["retaliation_risk"] = analysis.get("retaliation_risk")
     update["historical_context"] = analysis.get("historical_context")
     update["claude_summary"] = analysis.get("claude_summary")
+    # Overwrite even when omitted, so old estimated figures get cleared
+    update["trade_value_billions"] = analysis.get("trade_value_billions")
+    update["tariff_rate_change"] = analysis.get("tariff_rate_change")
 
     supabase.table("tariff_events").update(update).eq("id", event["id"]).execute()
 
@@ -47,14 +59,23 @@ def enrich(event, index, total):
 
 
 def run():
-    result = supabase.table("tariff_events") \
-        .select("id, title, raw_content, claude_summary") \
-        .is_("winners", "null") \
-        .order("created_at", desc=True) \
-        .execute()
+    redo_all = "--all" in sys.argv
+    start = int(sys.argv[sys.argv.index("--start") + 1]) if "--start" in sys.argv else 1
 
-    events = result.data
+    # Supabase caps a query at 1000 rows, so page through
+    events, page = [], 0
+    while True:
+        query = supabase.table("tariff_events").select("id, title, raw_content")
+        if not redo_all:
+            query = query.is_("winners", "null")
+        rows = query.order("created_at", desc=True).order("id").range(page * 1000, page * 1000 + 999).execute().data
+        events += rows
+        if len(rows) < 1000:
+            break
+        page += 1
+
     total = len(events)
+    events = events[start - 1:]
     print(f"{total} events need enrichment — running {CONCURRENCY} parallel workers\n")
 
     succeeded = 0
@@ -62,7 +83,7 @@ def run():
 
     with ThreadPoolExecutor(max_workers=CONCURRENCY) as pool:
         futures = {
-            pool.submit(enrich, event, i + 1, total): event
+            pool.submit(enrich, event, i + start, total): event
             for i, event in enumerate(events)
         }
         for future in as_completed(futures):
