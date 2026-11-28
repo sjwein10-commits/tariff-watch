@@ -49,7 +49,12 @@ def enrich(event, index, total):
     update["trade_value_billions"] = analysis.get("trade_value_billions")
     update["tariff_rate_change"] = analysis.get("tariff_rate_change")
 
-    supabase.table("tariff_events").update(update).eq("id", event["id"]).execute()
+    try:
+        supabase.table("tariff_events").update(update).eq("id", event["id"]).execute()
+    except Exception as err:
+        with print_lock:
+            print(f"[{index}/{total}] SAVE FAILED — {err} — {title[:50]}")
+        return False
 
     companies = len(analysis.get("affected_companies") or [])
     stocks = len(analysis.get("stocks_to_watch") or [])
