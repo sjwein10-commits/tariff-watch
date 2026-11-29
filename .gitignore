@@ -2,3 +2,6 @@ venv/
 .env
 __pycache__/
 *.pyc
+backfill_plan.json
+backfill_clear_trade_value.json
+backfill_batch_id.txt
