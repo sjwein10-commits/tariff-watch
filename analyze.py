@@ -200,7 +200,12 @@ def _strict(schema):
 ANALYSIS_SCHEMA = _strict(ANALYSIS_TOOL["input_schema"])
 
 
-def analyze_event(title, raw_content):
+def analyze_event(title, raw_content, headline_only=False):
+    note = (
+        "\n\nNote: the full article was unavailable; you have only the headline and a short snippet. "
+        "Do not invent details: keep claims to what the headline supports and say so where it matters."
+        if headline_only else ""
+    )
     response = client.messages.create(
         model="claude-sonnet-5-5",
         max_tokens=8000,
@@ -209,7 +214,7 @@ def analyze_event(title, raw_content):
         messages=[
             {
                 "role": "user",
-                "content": f"Analyze this US tariff event and return the full structured analysis.\n\nTitle: {title}\n\nContent: {raw_content[:2000]}",
+                "content": f"Analyze this US tariff event and return the full structured analysis.\n\nTitle: {title}\n\nContent: {raw_content[:6000]}{note}",
             }
         ],
     )

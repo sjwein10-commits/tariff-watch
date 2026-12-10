@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import chain, zip_longest
 
 from db import supabase
-from fetch import fetch_federal_register, fetch_news, fetch_google_news
+from fetch import fetch_federal_register, fetch_news, fetch_google_news, add_full_text
 from analyze import analyze_event, find_duplicates, find_irrelevant
 
 MAX_NEW_EVENTS_PER_RUN = 12
@@ -44,7 +44,8 @@ def interleave(*sources):
 
 def analyze(event):
     try:
-        return event, analyze_event(event["title"], event.get("raw_content", ""))
+        headline_only = event.get("content_source") == "snippet" and event.get("source_type") == "news"
+        return event, analyze_event(event["title"], event.get("raw_content", ""), headline_only)
     except Exception as e:
         print(f"    Analysis failed for '{event['title'][:60]}': {e}")
         return event, None
@@ -115,14 +116,20 @@ def run():
         print(f"Capping at {MAX_NEW_EVENTS_PER_RUN}")
         new_events = new_events[:MAX_NEW_EVENTS_PER_RUN]
 
+    with ThreadPoolExecutor(max_workers=CONCURRENCY) as pool:
+        new_events = list(pool.map(add_full_text, new_events))
+    got = sum(e["content_source"] == "article" for e in new_events)
+    print(f"Got full text for {got} of {len(new_events)} events")
+
     saved = 0
     with ThreadPoolExecutor(max_workers=CONCURRENCY) as pool:
         for event, analysis in pool.map(analyze, new_events):
             if not analysis:
                 print(f"  Skipped: {event['title'][:70]}")
                 continue
-            supabase.table("tariff_events").insert({**event, **analysis}).execute()
-            print(f"  Saved ({analysis['claude_impact_score']}/10 {analysis['claude_impact_label']}): {event['title'][:70]}")
+            row = {k: v for k, v in event.items() if k != "content_source"}  # not a DB column
+            supabase.table("tariff_events").insert({**row, **analysis}).execute()
+            print(f"  Saved [{event['content_source']}] ({analysis['claude_impact_score']}/10 {analysis['claude_impact_label']}): {event['title'][:70]}")
             saved += 1
 
     refresh_story_counts()

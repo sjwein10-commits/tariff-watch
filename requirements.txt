@@ -2,3 +2,5 @@ supabase
 anthropic
 python-dotenv
 requests
+trafilatura
+lxml
