@@ -56,5 +56,20 @@ class DropSameStoryTest(unittest.TestCase):
         pipeline.find_duplicates.assert_not_called()
 
 
+class DropKnownUrlsTest(unittest.TestCase):
+    def test_drops_saved_and_repeated_urls(self):
+        a = news("Story A", "https://outlet.com/a")
+        a_again = news("Story A, via NewsAPI", "https://outlet.com/a")
+        saved = news("Old story", "https://outlet.com/old")
+        b = news("Story B", "https://outlet.com/b")
+        kept = pipeline.drop_known_urls([a, saved, a_again, b], {"https://outlet.com/old"})
+        self.assertEqual(kept, [a, b])
+
+    def test_does_not_modify_existing_urls(self):
+        existing = {"x"}
+        pipeline.drop_known_urls([news("Story", "y")], existing)
+        self.assertEqual(existing, {"x"})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -98,6 +98,20 @@ def drop_same_story(events):
     return [e for e in events if id(e) not in drop]
 
 
+def drop_known_urls(events, existing_urls):
+    # Google News links are only resolved to the outlet's URL after fetching full text,
+    # so an article already saved (or picked up twice this run) only shows up now.
+    # Dropping it here, before analysis, saves a Sonnet call per repeat.
+    seen, kept = set(existing_urls), []
+    for e in events:
+        if e["source_url"] in seen:
+            print(f"  Already have this article: {e['title'][:60]}")
+            continue
+        seen.add(e["source_url"])
+        kept.append(e)
+    return kept
+
+
 def refresh_story_counts():
     for slug in STORY_SLUGS:
         count = supabase.table("tariff_events").select("id", count="exact").contains("story_tags", [slug]).limit(1).execute().count
@@ -131,6 +145,7 @@ def run():
         new_events = list(pool.map(add_full_text, new_events))
     got = sum(e["content_source"] == "article" for e in new_events)
     print(f"Got full text for {got} of {len(new_events)} events")
+    new_events = drop_known_urls(new_events, existing_urls)
 
     saved = 0
     with ThreadPoolExecutor(max_workers=CONCURRENCY) as pool:
