@@ -10,6 +10,7 @@ from db import supabase
 from fetch import fetch_federal_register, fetch_news, fetch_google_news, add_full_text
 from analyze import analyze_event, find_duplicates, find_irrelevant
 from dedupe import find_near_duplicates
+from notify import revalidate_site
 
 MAX_NEW_EVENTS_PER_RUN = 12
 CONCURRENCY = 4
@@ -159,6 +160,8 @@ def run():
             saved += 1
 
     refresh_story_counts()
+    if saved:
+        revalidate_site()
     print(f"\nDone. {saved} new events saved.")
 
 
