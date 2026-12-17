@@ -9,6 +9,7 @@ from itertools import chain, zip_longest
 from db import supabase
 from fetch import fetch_federal_register, fetch_news, fetch_google_news, add_full_text
 from analyze import analyze_event, find_duplicates, find_irrelevant
+from dedupe import find_near_duplicates
 
 MAX_NEW_EVENTS_PER_RUN = 12
 CONCURRENCY = 4
@@ -77,13 +78,23 @@ def drop_same_story(events):
         return events
     since = (date.today() - timedelta(days=DEDUPE_DAYS)).isoformat()
     recent = supabase.table("tariff_events").select("title").eq("source_type", "news").gte("event_date", since).execute().data
-    try:
-        dupes = find_duplicates([e["title"] for e in news], [r["title"] for r in recent])
-    except Exception as err:
-        print(f"Duplicate check failed, keeping all: {err}")
-        return events
-    drop = {id(news[i]) for i in dupes}
-    print(f"Dropped {len(drop)} repeats of stories already covered")
+    recent_titles = [r["title"] for r in recent]
+
+    # Free first pass: close rewrites of the same headline. Still runs if the Claude check fails.
+    near = find_near_duplicates([e["title"] for e in news], recent_titles)
+    for i, match in sorted(near.items()):
+        print(f"  Repeat of '{match[:50]}': {news[i]['title'][:60]}")
+    drop = {id(news[i]) for i in near}
+    remaining = [e for i, e in enumerate(news) if i not in near]
+
+    # Claude catches the same event under a differently worded headline
+    if remaining:
+        try:
+            dupes = find_duplicates([e["title"] for e in remaining], recent_titles)
+            drop |= {id(remaining[i]) for i in dupes}
+        except Exception as err:
+            print(f"Duplicate check failed, keeping the rest: {err}")
+    print(f"Dropped {len(drop)} repeats of stories already covered ({len(near)} by headline match)")
     return [e for e in events if id(e) not in drop]
 
 
