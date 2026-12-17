@@ -9,6 +9,8 @@ from urllib.parse import quote, urlparse
 import trafilatura
 from lxml import html as lxml_html
 
+from dedupe import clean_title
+
 MAX_TEXT_CHARS = 6000
 BROWSER_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -81,6 +83,7 @@ def fetch_google_news(days_back=7):
                 title = (item.findtext("title") or "").strip()
                 pub   = (item.findtext("pubDate") or "").strip()
                 desc  = (item.findtext("description") or "").strip()
+                outlet = (item.findtext("source") or "").strip()
 
                 if not url or url in seen_urls:
                     continue
@@ -96,7 +99,7 @@ def fetch_google_news(days_back=7):
 
                 seen_urls.add(url)
                 events.append({
-                    "title": re.sub(r"\s+-\s+[^-]+$", "", title),
+                    "title": clean_title(title, outlet),
                     "event_date": pub_dt.strftime("%Y-%m-%d"),
                     "source_url": url,
                     "source_type": "news",
