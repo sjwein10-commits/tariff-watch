@@ -11,6 +11,7 @@ from fetch import fetch_federal_register, fetch_news, fetch_google_news, add_ful
 from analyze import analyze_event, find_duplicates, find_irrelevant
 from dedupe import find_near_duplicates
 from notify import revalidate_site
+from measures import classify_new_events
 
 MAX_NEW_EVENTS_PER_RUN = 12
 CONCURRENCY = 4
@@ -148,18 +149,20 @@ def run():
     print(f"Got full text for {got} of {len(new_events)} events")
     new_events = drop_known_urls(new_events, existing_urls)
 
-    saved = 0
+    saved, saved_rows = 0, []
     with ThreadPoolExecutor(max_workers=CONCURRENCY) as pool:
         for event, analysis in pool.map(analyze, new_events):
             if not analysis:
                 print(f"  Skipped: {event['title'][:70]}")
                 continue
             row = {k: v for k, v in event.items() if k != "content_source"}  # not a DB column
-            supabase.table("tariff_events").insert({**row, **analysis}).execute()
+            saved_rows += supabase.table("tariff_events").insert({**row, **analysis}).execute().data
             print(f"  Saved [{event['content_source']}] ({analysis['claude_impact_score']}/10 {analysis['claude_impact_label']}): {event['title'][:70]}")
             saved += 1
 
     refresh_story_counts()
+    if saved_rows:
+        classify_new_events(saved_rows)  # sort into measures; a failure here never loses the saved events
     if saved:
         revalidate_site()
     print(f"\nDone. {saved} new events saved.")
