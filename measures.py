@@ -380,9 +380,12 @@ def classify_new_events(events):
     """Pipeline hook: classify freshly saved events into measures and save them. Never raises."""
     try:
         from db import supabase
+        # Reuse the pipeline's client: under Workload Identity Federation the GitHub token
+        # can be exchanged only once, so a second anthropic.Anthropic() would be rejected.
+        from analyze import client
         ledger = load_ledger(supabase)
         before = len(ledger)
-        rejections, _, _, usage = process_events(events, ledger, write=True, supabase=supabase)
+        rejections, _, _, usage = process_events(events, ledger, write=True, supabase=supabase, client=client)
         print(f"Measures: {len(ledger) - before} new, {len(rejections)} unsupported numbers dropped "
               f"({usage['input']:,} in / {usage['output']:,} out tokens)")
     except SystemExit as e:
