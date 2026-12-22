@@ -6,6 +6,12 @@ on:
     - cron: '0 22 * * *'  # 10:00 PM UTC = 6:00 PM Eastern
   workflow_dispatch:       # Allow manual trigger from GitHub UI
 
+# id-token: write lets the job ask GitHub for a signed OIDC token,
+# which Anthropic's Workload Identity Federation trades for a short-lived access token.
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
   run-pipeline:
     runs-on: ubuntu-latest
@@ -22,10 +28,25 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Fetch GitHub OIDC token for Claude API
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = require('fs');
+            const token = await core.getIDToken('https://api.anthropic.com');
+            core.setSecret(token);
+            fs.writeFileSync('/tmp/gha-jwt', token);
+
       - name: Run pipeline
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           NEWS_API_KEY: ${{ secrets.NEWS_API_KEY }}
+          # Workload Identity Federation: the anthropic SDK reads these and
+          # exchanges the GitHub token for a short-lived Anthropic token. Not secrets.
+          ANTHROPIC_FEDERATION_RULE_ID: fdrl_01Pg6hLb9o75zgf3Yh78Ez9X
+          ANTHROPIC_ORGANIZATION_ID: 243b2062-942c-4c8a-9486-0689338a8f3e
+          ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01DpBJDvMJ7dDqFmEngugHnQ
+          ANTHROPIC_WORKSPACE_ID: wrkspc_01DYkRfKzRQvW6wi5uFH5KXk
+          ANTHROPIC_IDENTITY_TOKEN_FILE: /tmp/gha-jwt
         run: python pipeline.py
